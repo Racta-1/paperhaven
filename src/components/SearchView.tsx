@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { attachPdf, db, savePaper } from '../db'
+import { isDesktop, openExternal } from '../platform'
 import {
   SOURCES,
   downloadPdf,
@@ -36,6 +37,7 @@ export function SearchView({ onOpenPaper }: Props) {
     crossref: true,
     arxiv: true,
     pubmed: true,
+    s2: true,
   })
   const [filters, setFilters] = useState<SearchFilters>({ openAccessOnly: false, sort: 'relevance' })
   const [state, setState] = useState<Partial<Record<SourceId, SourceState>>>({})
@@ -122,9 +124,11 @@ export function SearchView({ onOpenPaper }: Props) {
       file ?? undefined,
     )
     if (withPdf && !file && r.pdfUrl) {
-      window.open(r.pdfUrl, '_blank', 'noopener')
+      openExternal(r.pdfUrl)
       status(
-        "Added. This publisher doesn't allow automatic downloads, so the PDF opened in a new tab. Save it, then drag it onto the paper's details panel.",
+        isDesktop
+          ? "Added. This publisher blocked the download, so the PDF opened in your browser. Save it, then drag it onto the paper's details panel."
+          : "Added. This publisher doesn't allow automatic downloads, so the PDF opened in a new tab. Save it, then drag it onto the paper's details panel.",
       )
     } else status(file ? 'Added with PDF.' : 'Added.')
     return id
@@ -138,7 +142,7 @@ export function SearchView({ onOpenPaper }: Props) {
       await attachPdf(paperId, file)
       setRowStatus((s) => ({ ...s, [r.key]: 'PDF added to your copy.' }))
     } else {
-      window.open(r.pdfUrl, '_blank', 'noopener')
+      openExternal(r.pdfUrl)
       setRowStatus((s) => ({
         ...s,
         [r.key]: "Couldn't download automatically. The PDF opened in a new tab: save it, then drag it onto the paper.",
@@ -251,9 +255,9 @@ export function SearchView({ onOpenPaper }: Props) {
           <div className="empty">
             <h2>Search millions of papers</h2>
             <p>
-              Results come from OpenAlex, Crossref, arXiv and PubMed, which together cover IEEE, ACM, Springer, Elsevier,
-              Nature and most other journals. Papers with a free PDF are marked, and arXiv PDFs download straight into
-              your library.
+              Results come from {SOURCES.map((s) => s.label).join(', ').replace(/, ([^,]*)$/, ' and $1')}, which together
+              cover IEEE, ACM, Springer, Elsevier, Nature and most other journals. Papers with a free PDF are marked
+              {isDesktop ? ' and download straight into your library.' : ', and arXiv PDFs download straight into your library.'}
             </p>
           </div>
         )}
