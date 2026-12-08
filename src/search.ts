@@ -1,14 +1,20 @@
+import { isDesktop, netFetch } from './platform'
+
 // Search free scholarly indexes straight from the browser (no API keys).
 // Checked to allow browser (CORS) requests: OpenAlex, Crossref, DataCite (arXiv), Europe PMC (PubMed).
 
-export type SourceId = 'openalex' | 'crossref' | 'arxiv' | 'pubmed'
+export type SourceId = 'openalex' | 'crossref' | 'arxiv' | 'pubmed' | 's2'
 
-export const SOURCES: { id: SourceId; label: string; note: string }[] = [
+const ALL_SOURCES: { id: SourceId; label: string; note: string; desktopOnly?: boolean }[] = [
   { id: 'openalex', label: 'OpenAlex', note: 'All fields, including IEEE, ACM, Springer, Elsevier, Nature' },
   { id: 'crossref', label: 'Crossref', note: 'Every journal and conference with a DOI' },
   { id: 'arxiv', label: 'arXiv', note: 'Preprints, always free PDFs' },
   { id: 'pubmed', label: 'PubMed', note: 'Medicine and life sciences (via Europe PMC)' },
+  { id: 's2', label: 'Semantic Scholar', note: 'AI-curated index of 200M+ papers (desktop app only)', desktopOnly: true },
 ]
+
+/** Sources available here: Semantic Scholar blocks requests from web pages, so it's desktop-only. */
+export const SOURCES = ALL_SOURCES.filter((s) => isDesktop || !s.desktopOnly)
 
 export type SortBy = 'relevance' | 'newest' | 'cited'
 
@@ -86,7 +92,7 @@ function make(r: Omit<SearchResult, 'key'>): SearchResult {
 }
 
 async function getJson(url: string) {
-  const res = await fetch(url)
+  const res = await netFetch(url)
   if (!res.ok) throw new Error(res.status === 429 ? 'busy, try again in a moment' : `error ${res.status}`)
   return res.json()
 }
@@ -288,11 +294,57 @@ async function pubmed(q: string, f: SearchFilters, cursor = '*'): Promise<Source
   return { results, total: data.hitCount, next }
 }
 
+/* ---------- Semantic Scholar (desktop app only) ---------- */
+
+async function semanticScholar(q: string, f: SearchFilters, cursor = '0'): Promise<SourcePage> {
+  const params = new URLSearchParams({
+    query: q,
+    limit: '20',
+    offset: cursor,
+    fields: 'title,authors,year,venue,externalIds,openAccessPdf,isOpenAccess,citationCount,abstract,url',
+  })
+  if (f.yearFrom || f.yearTo) params.set('year', `${f.yearFrom ?? ''}-${f.yearTo ?? ''}`)
+  if (f.openAccessOnly) params.set('openAccessPdf', '')
+  const data = await getJson(`https://api.semanticscholar.org/graph/v1/paper/search?${params}`)
+  const results = (data.data ?? []).map(
+    (p: {
+      title: string
+      authors?: { name: string }[]
+      year?: number
+      venue?: string
+      externalIds?: { DOI?: string; ArXiv?: string; PubMed?: string }
+      openAccessPdf?: { url?: string } | null
+      isOpenAccess?: boolean
+      citationCount?: number
+      abstract?: string
+      url?: string
+    }) =>
+      make({
+        title: p.title,
+        authors: (p.authors ?? []).map((a) => a.name),
+        year: p.year,
+        venue: p.venue || undefined,
+        doi: p.externalIds?.DOI,
+        arxivId: p.externalIds?.ArXiv,
+        pmid: p.externalIds?.PubMed,
+        url: p.externalIds?.DOI ? `https://doi.org/${p.externalIds.DOI}` : p.url,
+        abstract: p.abstract ?? undefined,
+        pdfUrl: p.openAccessPdf?.url || undefined,
+        openAccess: !!p.isOpenAccess || !!p.openAccessPdf?.url,
+        citedBy: p.citationCount,
+        sources: ['s2'],
+      }),
+  )
+  const offset = Number(cursor) + 20
+  return { results, total: data.total, next: data.next !== undefined && offset < Math.min(data.total ?? 0, 1000) ? String(offset) : undefined }
+}
+
 const FETCHERS: Record<SourceId, (q: string, f: SearchFilters, cursor?: string) => Promise<SourcePage>> = {
   openalex,
   crossref,
   arxiv,
   pubmed,
+  s2: semanticScholar,
 }
 
 export const searchSource = (id: SourceId, q: string, f: SearchFilters, cursor?: string) => FETCHERS[id](q, f, cursor)
@@ -349,12 +401,13 @@ export function mergeResults(lists: SearchResult[][], f: Pick<SearchFilters, 'so
 /* ---------- PDF download ---------- */
 
 /**
- * Try to download a PDF into the browser. Works for arXiv; many publishers block it,
- * in which case this returns null and the caller should open the link instead.
+ * Try to download a PDF. In the web app this works for arXiv, since most publishers block
+ * downloads from web pages; the desktop app can download from most sites. Returns null when
+ * it can't, and the caller should open the link instead.
  */
 export async function downloadPdf(url: string, name: string): Promise<File | null> {
   try {
-    const res = await fetch(url)
+    const res = await netFetch(url)
     if (!res.ok) return null
     const blob = await res.blob()
     const head = new Uint8Array(await blob.slice(0, 5).arrayBuffer())

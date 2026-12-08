@@ -213,3 +213,37 @@ describe('downloadPdf', () => {
     expect(await downloadPdf('https://x/good', 'p')).toBeNull()
   })
 })
+
+describe('Semantic Scholar', () => {
+  it('reads search results', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      calls.push(url)
+      return new Response(
+        JSON.stringify({
+          total: 120,
+          offset: 0,
+          next: 20,
+          data: [
+            {
+              title: 'Semantic Entropy Probes',
+              authors: [{ name: 'Jannik Kossen' }],
+              year: 2024,
+              venue: 'arXiv.org',
+              externalIds: { ArXiv: '2406.15927', DOI: '10.48550/arXiv.2406.15927' },
+              openAccessPdf: { url: 'https://arxiv.org/pdf/2406.15927' },
+              isOpenAccess: true,
+              citationCount: 392,
+              abstract: 'Cheap hallucination detection.',
+            },
+          ],
+        }),
+      )
+    })
+    const page = await searchSource('s2', 'semantic entropy', { ...f, yearFrom: 2023, openAccessOnly: true })
+    const params = new URL(calls[0]).searchParams
+    expect(params.get('year')).toBe('2023-')
+    expect(params.has('openAccessPdf')).toBe(true)
+    expect(page.results[0]).toMatchObject({ arxivId: '2406.15927', citedBy: 392, pdfUrl: 'https://arxiv.org/pdf/2406.15927', sources: ['s2'] })
+    expect(page.next).toBe('20')
+  })
+})

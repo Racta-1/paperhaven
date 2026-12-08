@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, updatePaper, deletePaper, attachPdf, openPdf, type Paper } from '../db'
 import { arxivPdfUrl, lookupPaper } from '../lookup'
+import { isDesktop, openExternal } from '../platform'
+import { downloadPdf } from '../search'
 import { TagEditor } from './TagEditor'
 
 interface Props {
@@ -160,9 +162,11 @@ export function PaperDetail({ paper, allTags, onClose, onRead }: Props) {
             <button className="primary" onClick={onRead}>
               Read &amp; highlight
             </button>
-            <button onClick={() => openPdf(paper.id)} title="Open in your browser's own PDF viewer">
-              Open in new tab
-            </button>
+            {!isDesktop && (
+              <button onClick={() => openPdf(paper.id)} title="Open in your browser's own PDF viewer">
+                Open in new tab
+              </button>
+            )}
           </>
         )}
         <label className="button">
@@ -175,9 +179,21 @@ export function PaperDetail({ paper, allTags, onClose, onRead }: Props) {
           />
         </label>
         {paper.arxivId && !paper.hasPdf && (
-          <a className="button" href={arxivPdfUrl(paper.arxivId)} target="_blank" rel="noreferrer">
+          <button
+            onClick={async () => {
+              setStatus('Downloading PDF from arXiv…')
+              const f = await downloadPdf(arxivPdfUrl(paper.arxivId!), paper.title)
+              if (f) {
+                await attachPdf(paper.id, f)
+                setStatus('PDF attached.')
+              } else {
+                openExternal(arxivPdfUrl(paper.arxivId!))
+                setStatus("Couldn't download it here, so it opened in a new tab. Save it, then drag it onto this panel.")
+              }
+            }}
+          >
             Get free PDF from arXiv
-          </a>
+          </button>
         )}
         {paper.url && (
           <a className="button" href={paper.url} target="_blank" rel="noreferrer">

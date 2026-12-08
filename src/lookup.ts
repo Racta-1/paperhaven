@@ -1,3 +1,5 @@
+import { netFetch } from './platform'
+
 // Look up paper details from free, open APIs (no keys needed).
 // Crossref covers DOIs from IEEE, Elsevier, Springer, Nature, ACM and most journals.
 // DataCite covers arXiv DOIs (10.48550/arXiv.*).
@@ -33,7 +35,7 @@ export function parseIdentifier(input: string): ParsedId | null {
 const stripTags = (s?: string) => s?.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() || undefined
 
 async function crossref(doi: string): Promise<PaperMeta> {
-  const res = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`)
+  const res = await netFetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`)
   if (!res.ok) throw new Error(res.status === 404 ? 'No paper found for that DOI.' : `Lookup failed (${res.status}).`)
   const m = (await res.json()).message
   const date = m.issued?.['date-parts']?.[0]?.[0] ?? m.published?.['date-parts']?.[0]?.[0]
@@ -51,7 +53,7 @@ async function crossref(doi: string): Promise<PaperMeta> {
 }
 
 async function arxiv(id: string): Promise<PaperMeta> {
-  const res = await fetch(`https://api.datacite.org/dois/10.48550/arxiv.${id}`)
+  const res = await netFetch(`https://api.datacite.org/dois/10.48550/arxiv.${id}`)
   if (!res.ok) throw new Error(res.status === 404 ? 'No arXiv paper found with that id.' : `Lookup failed (${res.status}).`)
   const a = (await res.json()).data.attributes
   return {
