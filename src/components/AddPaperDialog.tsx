@@ -1,6 +1,31 @@
 import { useState } from 'react'
-import { savePaper } from '../db'
-import { lookupPaper, type PaperMeta } from '../lookup'
+import { db, savePaper } from '../db'
+import { extractIdentifiers, lookupId, lookupPaper, type PaperMeta, type ParsedId } from '../lookup'
+import { normalizeDoi } from '../search'
+
+type BulkStatus = 'waiting' | 'adding' | 'added' | 'exists' | 'failed'
+interface BulkItem {
+  id: ParsedId
+  status: BulkStatus
+  title?: string
+  error?: string
+}
+
+const BULK_LABEL: Record<BulkStatus, string> = {
+  waiting: 'Waiting',
+  adding: 'Looking up…',
+  added: '✓ Added',
+  exists: 'Already in library',
+  failed: 'Not found',
+}
+
+async function findExisting(m: PaperMeta) {
+  const doi = normalizeDoi(m.doi)
+  const papers = await db.papers.toArray()
+  return papers.find(
+    (p) => (doi && normalizeDoi(p.doi) === doi) || (m.arxivId && p.arxivId?.toLowerCase() === m.arxivId.toLowerCase()),
+  )
+}
 
 interface Props {
   defaultProjectId?: string
@@ -18,7 +43,49 @@ export function AddPaperDialog({ defaultProjectId, onClose, onAdded }: Props) {
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [bulk, setBulk] = useState<BulkItem[] | null>(null)
   const projectIds = defaultProjectId ? [defaultProjectId] : []
+  const found = extractIdentifiers(input)
+
+  const addAll = async (ids: ParsedId[]) => {
+    setBusy(true)
+    setError('')
+    setMeta(null)
+    const items: BulkItem[] = ids.map((id) => ({ id, status: 'waiting' }))
+    const update = (i: number, patch: Partial<BulkItem>) => {
+      items[i] = { ...items[i], ...patch }
+      setBulk([...items])
+    }
+    setBulk([...items])
+    let next = 0
+    const worker = async () => {
+      while (next < items.length) {
+        const i = next++
+        update(i, { status: 'adding' })
+        try {
+          const m = await lookupId(items[i].id)
+          const existing = await findExisting(m)
+          if (existing) {
+            if (defaultProjectId && !existing.projectIds.includes(defaultProjectId))
+              await db.papers.update(existing.id, { projectIds: [...existing.projectIds, defaultProjectId] })
+            update(i, { status: 'exists', title: existing.title })
+          } else {
+            await savePaper({ ...m, projectIds })
+            update(i, { status: 'added', title: m.title })
+          }
+        } catch (e) {
+          update(i, { status: 'failed', error: e instanceof Error ? e.message : 'Lookup failed.' })
+        }
+      }
+    }
+    await Promise.all([worker(), worker(), worker()])
+    setBusy(false)
+  }
+
+  const submitLink = () => {
+    if (found.length > 1) addAll(found)
+    else if (input.trim()) lookup()
+  }
 
   const lookup = async () => {
     setBusy(true)
@@ -66,19 +133,55 @@ export function AddPaperDialog({ defaultProjectId, onClose, onAdded }: Props) {
 
         {tab === 'link' ? (
           <div className="modal-body">
-            <label className="field-label">Paste a DOI, a doi.org link, a publisher link containing a DOI, or an arXiv link</label>
-            <div className="row">
-              <input
-                autoFocus
-                placeholder="e.g. 10.1109/CVPR.2016.90 or https://arxiv.org/abs/1706.03762"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && input.trim() && lookup()}
-              />
-              <button className="primary" disabled={!input.trim() || busy} onClick={lookup}>
-                {busy && !meta ? 'Looking up…' : 'Look up'}
+            <label className="field-label">
+              Paste one or more DOIs, doi.org or publisher links, or arXiv links. Separate them with commas, spaces or new
+              lines. You can also paste a whole reading list.
+            </label>
+            <textarea
+              autoFocus
+              rows={4}
+              placeholder={'e.g. 10.1109/CVPR.2016.90, https://arxiv.org/abs/1706.03762'}
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value)
+                setBulk(null)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submitLink()
+              }}
+            />
+            <div className="row space-between">
+              <span className="hint">
+                {found.length > 1 ? `${found.length} papers found in what you pasted.` : found.length === 1 ? '1 paper found.' : ''}
+              </span>
+              <button className="primary" disabled={!input.trim() || busy} onClick={submitLink}>
+                {busy ? 'Working…' : found.length > 1 ? `Add all ${found.length}` : 'Look up'}
               </button>
             </div>
+            {bulk && (
+              <ul className="bulk-list">
+                {bulk.map((b) => (
+                  <li key={b.id.kind + b.id.value} className={`bulk ${b.status}`}>
+                    <span className="bulk-title">{b.title ?? (b.id.kind === 'arxiv' ? `arXiv:${b.id.value}` : b.id.value)}</span>
+                    <span className="bulk-status" title={b.error}>
+                      {BULK_LABEL[b.status]}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {bulk && !busy && (
+              <div className="modal-actions">
+                <span className="hint">
+                  {bulk.filter((b) => b.status === 'added').length} added
+                  {bulk.some((b) => b.status === 'exists') ? `, ${bulk.filter((b) => b.status === 'exists').length} already in library` : ''}
+                  {bulk.some((b) => b.status === 'failed') ? `, ${bulk.filter((b) => b.status === 'failed').length} not found` : ''}
+                </span>
+                <button className="primary" onClick={onClose}>
+                  Done
+                </button>
+              </div>
+            )}
             {error && <p className="error">{error}</p>}
             {meta && (
               <div className="preview">

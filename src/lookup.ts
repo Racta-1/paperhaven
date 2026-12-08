@@ -68,10 +68,31 @@ async function arxiv(id: string): Promise<PaperMeta> {
   }
 }
 
+/**
+ * Find every DOI and arXiv id in pasted text: one per line, separated by commas,
+ * semicolons or spaces, or inside Markdown links. Duplicates are removed.
+ */
+export function extractIdentifiers(text: string): ParsedId[] {
+  const seen = new Set<string>()
+  const out: ParsedId[] = []
+  for (const token of text.replace(/\]\(/g, ' ').split(/[\s,;]+/)) {
+    if (!token) continue
+    const id = parseIdentifier(token.replace(/^[[(<"']+/, ''))
+    if (!id) continue
+    const key = `${id.kind}:${id.value.toLowerCase()}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(id)
+  }
+  return out
+}
+
+export const lookupId = (id: ParsedId): Promise<PaperMeta> => (id.kind === 'doi' ? crossref(id.value) : arxiv(id.value))
+
 export async function lookupPaper(input: string): Promise<PaperMeta> {
   const id = parseIdentifier(input)
   if (!id) throw new Error("That doesn't look like a DOI or arXiv link.")
-  return id.kind === 'doi' ? crossref(id.value) : arxiv(id.value)
+  return lookupId(id)
 }
 
 /** Open-access PDF link for an arXiv paper. */
