@@ -112,7 +112,7 @@ describe('sources', () => {
   it('reads OpenAlex, preferring the arXiv PDF', async () => {
     mockFetch()
     const page = await searchSource('openalex', 'attention', { ...f, yearFrom: 2015, openAccessOnly: true })
-    expect(calls[0]).toContain('filter=publication_year%3A2015-%2Cis_oa%3Atrue')
+    expect(new URL(calls[0]).searchParams.get('filter')).toBe('type:!peer-review|paratext|erratum|retraction|dataset,publication_year:2015-,is_oa:true')
     const [a, b] = page.results
     expect(a).toMatchObject({
       title: 'Attention Is All You Need',

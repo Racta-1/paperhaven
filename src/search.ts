@@ -108,11 +108,12 @@ interface OALocation {
 }
 
 async function openalex(q: string, f: SearchFilters, cursor = '1'): Promise<SourcePage> {
-  const filters: string[] = []
+  // Skip peer-review reports, datasets and errata, which otherwise crowd out papers.
+  const filters: string[] = ['type:!peer-review|paratext|erratum|retraction|dataset']
   if (f.yearFrom || f.yearTo) filters.push(`publication_year:${f.yearFrom ?? ''}-${f.yearTo ?? ''}`)
   if (f.openAccessOnly) filters.push('is_oa:true')
   const params = new URLSearchParams({ search: q, 'per-page': '20', page: cursor })
-  if (filters.length) params.set('filter', filters.join(','))
+  params.set('filter', filters.join(','))
   if (f.sort === 'newest') params.set('sort', 'publication_date:desc')
   if (f.sort === 'cited') params.set('sort', 'cited_by_count:desc')
   const data = await getJson(`https://api.openalex.org/works?${params}`)
