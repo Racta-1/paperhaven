@@ -8,6 +8,7 @@ interface Props {
   paper: Paper
   allTags: string[]
   onClose: () => void
+  onRead: () => void
 }
 
 function EditableText({
@@ -31,10 +32,22 @@ function EditableText({
   return multiline ? <textarea rows={5} {...props} /> : <input {...props} />
 }
 
-export function PaperDetail({ paper, allTags, onClose }: Props) {
+export function PaperDetail({ paper, allTags, onClose, onRead }: Props) {
   const projects = useLiveQuery(() => db.projects.orderBy('createdAt').toArray(), []) ?? []
   const [status, setStatus] = useState('')
   const [dragging, setDragging] = useState(false)
+  const highlightCount = useLiveQuery(() => db.highlights.where('paperId').equals(paper.id).count(), [paper.id]) ?? 0
+  const hasNotes = !!useLiveQuery(() => db.notes.get(paper.id), [paper.id])?.content.trim()
+
+  const replacePdf = async (f: File) => {
+    if (
+      highlightCount > 0 &&
+      !confirm(`Replacing the PDF removes this paper's ${highlightCount} highlight(s), because they point at the old file. Your notes are kept. Continue?`)
+    )
+      return
+    await attachPdf(paper.id, f)
+    setStatus('PDF attached.')
+  }
   const set = (changes: Partial<Paper>) => updatePaper(paper.id, changes)
 
   const fillFromDoi = async () => {
@@ -64,10 +77,8 @@ export function PaperDetail({ paper, allTags, onClose }: Props) {
         e.preventDefault()
         setDragging(false)
         const f = [...e.dataTransfer.files].find((x) => x.type === 'application/pdf' || /\.pdf$/i.test(x.name))
-        if (f) {
-          await attachPdf(paper.id, f)
-          setStatus('PDF attached.')
-        } else setStatus('Only PDF files can be attached.')
+        if (f) await replacePdf(f)
+        else setStatus('Only PDF files can be attached.')
       }}
     >
       {dragging && <div className="drop-overlay">Drop the PDF to attach it to this paper</div>}
@@ -145,9 +156,14 @@ export function PaperDetail({ paper, allTags, onClose }: Props) {
       <label className="field-label">PDF</label>
       <div className="row wrap">
         {paper.hasPdf && (
-          <button className="primary" onClick={() => openPdf(paper.id)}>
-            Open PDF
-          </button>
+          <>
+            <button className="primary" onClick={onRead}>
+              Read &amp; highlight
+            </button>
+            <button onClick={() => openPdf(paper.id)} title="Open in your browser's own PDF viewer">
+              Open in new tab
+            </button>
+          </>
         )}
         <label className="button">
           {paper.hasPdf ? 'Replace PDF' : 'Attach PDF'}
@@ -155,7 +171,7 @@ export function PaperDetail({ paper, allTags, onClose }: Props) {
             type="file"
             accept="application/pdf,.pdf"
             hidden
-            onChange={(e) => e.target.files?.[0] && attachPdf(paper.id, e.target.files[0])}
+            onChange={(e) => e.target.files?.[0] && replacePdf(e.target.files[0])}
           />
         </label>
         {paper.arxivId && !paper.hasPdf && (
@@ -169,7 +185,11 @@ export function PaperDetail({ paper, allTags, onClose }: Props) {
           </a>
         )}
       </div>
-      <p className="hint">{paper.hasPdf ? paper.pdfName : 'Tip: drag a PDF file anywhere onto this panel to attach it.'}</p>
+      <p className="hint">
+        {paper.hasPdf
+          ? `${paper.pdfName} · ${highlightCount} highlight${highlightCount === 1 ? '' : 's'}${hasNotes ? ' · has notes' : ''}`
+          : 'Tip: drag a PDF file anywhere onto this panel to attach it.'}
+      </p>
 
       <label className="field-label">Abstract</label>
       <EditableText value={paper.abstract ?? ''} placeholder="Abstract" multiline onSave={(abstract) => set({ abstract })} />

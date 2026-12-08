@@ -31,10 +31,46 @@ export interface PdfFile {
   blob: Blob
 }
 
+export interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export const HIGHLIGHT_COLORS = {
+  yellow: '#fde047',
+  green: '#86efac',
+  blue: '#93c5fd',
+  pink: '#f9a8d4',
+} as const
+export type HighlightColor = keyof typeof HIGHLIGHT_COLORS
+
+export interface Highlight {
+  id: string
+  paperId: string
+  /** 1-based page number. */
+  page: number
+  /** Positions as fractions (0–1) of the page width and height, so they survive zooming. */
+  rects: Rect[]
+  text: string
+  color: HighlightColor
+  comment: string
+  createdAt: number
+}
+
+export interface Note {
+  paperId: string
+  content: string
+  updatedAt: number
+}
+
 class PaperHavenDB extends Dexie {
   projects!: EntityTable<Project, 'id'>
   papers!: EntityTable<Paper, 'id'>
   pdfs!: EntityTable<PdfFile, 'paperId'>
+  highlights!: EntityTable<Highlight, 'id'>
+  notes!: EntityTable<Note, 'paperId'>
 
   constructor() {
     super('paperhaven')
@@ -42,6 +78,10 @@ class PaperHavenDB extends Dexie {
       projects: 'id, name, createdAt',
       papers: 'id, title, doi, arxivId, *projectIds, *tags, bookmarked, addedAt',
       pdfs: 'paperId',
+    })
+    this.version(2).stores({
+      highlights: 'id, paperId, [paperId+page]',
+      notes: 'paperId',
     })
   }
 }
@@ -96,17 +136,31 @@ export async function updatePaper(id: string, changes: Partial<Paper>) {
 }
 
 export async function attachPdf(id: string, pdf: File) {
-  await db.transaction('rw', db.papers, db.pdfs, async () => {
+  await db.transaction('rw', [db.papers, db.pdfs, db.highlights], async () => {
+    // Highlights point at positions in the old file, so they can't carry over.
+    await db.highlights.where('paperId').equals(id).delete()
     await db.pdfs.put({ paperId: id, blob: pdf })
     await db.papers.update(id, { hasPdf: true, pdfName: pdf.name, updatedAt: Date.now() })
   })
 }
 
 export async function deletePaper(id: string) {
-  await db.transaction('rw', db.papers, db.pdfs, async () => {
+  await db.transaction('rw', [db.papers, db.pdfs, db.highlights, db.notes], async () => {
     await db.pdfs.delete(id)
+    await db.highlights.where('paperId').equals(id).delete()
+    await db.notes.delete(id)
     await db.papers.delete(id)
   })
+}
+
+export async function addHighlight(h: Omit<Highlight, 'id' | 'createdAt' | 'comment'> & { comment?: string }) {
+  const id = newId()
+  await db.highlights.add({ comment: '', ...h, id, createdAt: Date.now() })
+  return id
+}
+
+export async function saveNote(paperId: string, content: string) {
+  await db.notes.put({ paperId, content, updatedAt: Date.now() })
 }
 
 export async function openPdf(id: string) {

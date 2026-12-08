@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, requestPersistentStorage, updatePaper, type Paper } from './db'
 import { Sidebar, type View } from './components/Sidebar'
 import { AddPaperDialog } from './components/AddPaperDialog'
 import { PaperDetail } from './components/PaperDetail'
 import { SearchView } from './components/SearchView'
+
+// The PDF reader is large, so it loads only when first opened.
+const Reader = lazy(() => import('./reader/Reader').then((m) => ({ default: m.Reader })))
 
 type Sort = 'added' | 'year' | 'title'
 
@@ -23,6 +26,7 @@ export default function App() {
   const [sort, setSort] = useState<Sort>('added')
   const [selected, setSelected] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [reading, setReading] = useState<string | null>(null)
 
   useEffect(() => {
     requestPersistentStorage()
@@ -57,6 +61,7 @@ export default function App() {
           : b.addedAt - a.addedAt,
     )
   const selectedPaper = papers.find((p) => p.id === selected)
+  const readingPaper = papers.find((p) => p.id === reading)
 
   const heading =
     view.kind === 'project'
@@ -134,6 +139,8 @@ export default function App() {
                 key={p.id}
                 className={p.id === selected ? 'paper selected' : 'paper'}
                 onClick={() => setSelected(p.id)}
+                onDoubleClick={() => p.hasPdf && setReading(p.id)}
+                title={p.hasPdf ? 'Double-click to read' : undefined}
               >
                 <button
                   className={p.bookmarked ? 'star on' : 'star'}
@@ -177,7 +184,13 @@ export default function App() {
         )}
       </main>
 
-      {selectedPaper && <PaperDetail key={selectedPaper.id} paper={selectedPaper} allTags={allTags} onClose={() => setSelected(null)} />}
+      {selectedPaper && <PaperDetail key={selectedPaper.id} paper={selectedPaper} allTags={allTags} onClose={() => setSelected(null)} onRead={() => setReading(selectedPaper.id)} />}
+
+      {readingPaper && (
+        <Suspense fallback={<div className="reader"><p className="empty muted">Opening reader…</p></div>}>
+          <Reader paper={readingPaper} onClose={() => setReading(null)} />
+        </Suspense>
+      )}
 
       {adding && (
         <AddPaperDialog

@@ -14,3 +14,19 @@ describe('library storage', () => {
     expect(await db.pdfs.get(id)).toBeUndefined()
   })
 })
+
+describe('highlights and notes', () => {
+  it('are removed with their paper, and highlights reset when the PDF is replaced', async () => {
+    const { addHighlight, saveNote, attachPdf } = await import('./db')
+    const id = await savePaper({ title: 'B', authors: [], projectIds: [] }, new File(['%PDF'], 'b.pdf'))
+    await addHighlight({ paperId: id, page: 1, rects: [{ x: 0, y: 0, w: 0.5, h: 0.1 }], text: 'hi', color: 'yellow' })
+    await saveNote(id, 'my notes')
+    await attachPdf(id, new File(['%PDF-2'], 'b2.pdf'))
+    expect(await db.highlights.where('paperId').equals(id).count()).toBe(0)
+    expect((await db.notes.get(id))?.content).toBe('my notes')
+    await addHighlight({ paperId: id, page: 2, rects: [], text: 'x', color: 'blue' })
+    await deletePaper(id)
+    expect(await db.highlights.where('paperId').equals(id).count()).toBe(0)
+    expect(await db.notes.get(id)).toBeUndefined()
+  })
+})
