@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, createProject, deleteProject } from '../db'
+import { BackupPanel } from './BackupPanel'
 
 export type View = { kind: 'search' } | { kind: 'all' } | { kind: 'bookmarked' } | { kind: 'unfiled' } | { kind: 'project'; id: string }
 
@@ -136,6 +137,7 @@ export function Sidebar({ view, onView }: Props) {
         )}
         {projects.length === 0 && !adding && <p className="hint">Create a project to group papers.</p>}
       </nav>
+      <BackupPanel />
     </aside>
   )
 }
