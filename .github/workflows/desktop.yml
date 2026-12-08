@@ -14,7 +14,30 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  # Quick check on pull requests: does the desktop app still build on Linux?
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux build libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+      - run: npm ci
+      - run: npx tauri build --no-bundle
+
+  # Installers for every platform, published as a GitHub release.
+  release:
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -22,20 +45,16 @@ jobs:
           - platform: macos-latest
             args: --target aarch64-apple-darwin
             rust-targets: aarch64-apple-darwin
-            release: true
           - platform: macos-latest
             args: --target x86_64-apple-darwin
             rust-targets: x86_64-apple-darwin
-            release: true
           - platform: ubuntu-22.04
             args: ''
-            release: true
+            rust-targets: ''
           - platform: windows-latest
             args: ''
-            release: true
+            rust-targets: ''
     runs-on: ${{ matrix.platform }}
-    # Pull requests only run the quick Linux check.
-    if: github.event_name != 'pull_request' || matrix.platform == 'ubuntu-22.04'
     steps:
       - uses: actions/checkout@v4
 
@@ -60,12 +79,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Check that the app builds
-        if: github.event_name == 'pull_request'
-        run: npx tauri build --no-bundle
-
       - name: Build installers and publish the release
-        if: github.event_name != 'pull_request'
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
