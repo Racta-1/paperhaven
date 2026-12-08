@@ -5,6 +5,9 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         // Opens links in the user's normal web browser.
         .plugin(tauri_plugin_opener::init())
+        // Save backups and exported notes where the user chooses.
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .run(tauri::generate_context!())
         .expect("error while running PaperHaven");
 }

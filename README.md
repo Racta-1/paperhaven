@@ -63,8 +63,9 @@ About 15 minutes later the installers appear on the Releases page.
 
 ## Good to know
 
-- Your library lives in this browser on this computer. Clearing site data for this page deletes it. Backup and export are planned.
-- Different browsers, computers and the desktop app each have their own library. Backup and sync are planned.
+- Your library lives in this browser on this computer. Clearing site data for this page deletes it.
+- Different browsers, computers and the desktop app each have their own library.
+- **Backup**: use **Save backup** at the bottom of the sidebar to save your whole library (papers, projects, PDFs, highlights and notes) to one file. **Restore** adds a backup to any library, in any browser or the desktop app, without changing papers you already have. This is also how you move your library to another computer.
 
 ## For developers
 

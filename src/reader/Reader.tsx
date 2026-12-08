@@ -7,6 +7,7 @@ import { addHighlight, db, HIGHLIGHT_COLORS, saveNote, type HighlightColor, type
 import { PdfPage } from './PdfPage'
 import { toPageRects } from './geometry'
 import { notesToMarkdown } from './exportNotes'
+import { saveFile } from '../platform'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -167,12 +168,10 @@ export function Reader({ paper, onClose }: Props) {
 
   const exportNotes = () => {
     const md = notesToMarkdown(paper, sorted, noteContent)
-    const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${paper.title.replace(/[^\w\- ]+/g, '').slice(0, 60).trim() || 'notes'} - notes.md`
-    a.click()
-    URL.revokeObjectURL(url)
+    saveFile(
+      `${paper.title.replace(/[^\w\- ]+/g, '').slice(0, 60).trim() || 'notes'} - notes.md`,
+      new Blob([md], { type: 'text/markdown' }),
+    )
   }
 
   return (

@@ -1,6 +1,8 @@
 // Small layer over the differences between the web app and the desktop app.
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { openUrl } from '@tauri-apps/plugin-opener'
+import { save } from '@tauri-apps/plugin-dialog'
+import { writeFile } from '@tauri-apps/plugin-fs'
 
 /** True inside the desktop app. */
 export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -28,4 +30,27 @@ export function routeExternalLinks() {
     e.preventDefault()
     openExternal(a.href)
   })
+}
+
+/**
+ * Save a file to the user's computer. The web app downloads it; the desktop app asks where to save.
+ * Returns false if the user cancelled.
+ */
+export async function saveFile(name: string, blob: Blob): Promise<boolean> {
+  if (isDesktop) {
+    const ext = name.split('.').pop() ?? ''
+    const path = await save({ defaultPath: name, filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }] : [] })
+    if (!path) return false
+    await writeFile(path, new Uint8Array(await blob.arrayBuffer()))
+    return true
+  }
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  return true
 }

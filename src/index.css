@@ -202,3 +202,9 @@ label.inline input[type=checkbox] { width: auto; }
   .reader-body { grid-template-columns: 1fr; grid-template-rows: 1fr 40%; }
   .reader-side { border-left: none; border-top: 1px solid var(--border); }
 }
+
+/* Backup */
+.sidebar { display: flex; flex-direction: column; }
+.backup-panel { margin-top: auto; padding-top: 16px; }
+.backup-actions { display: flex; gap: 6px; padding: 0 8px; }
+.backup-actions button { flex: 1; justify-content: center; }
