@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, createProject, deleteProject } from '../db'
 
-export type View = { kind: 'all' } | { kind: 'bookmarked' } | { kind: 'unfiled' } | { kind: 'project'; id: string }
+export type View = { kind: 'search' } | { kind: 'all' } | { kind: 'bookmarked' } | { kind: 'unfiled' } | { kind: 'project'; id: string }
 
 interface Props {
   view: View
@@ -36,6 +36,14 @@ export function Sidebar({ view, onView }: Props) {
     <aside className="sidebar">
       <div className="brand">
         <span className="logo">📚</span> PaperHaven
+      </div>
+      <nav>
+        <button className={is({ kind: 'search' }) ? 'nav active find' : 'nav find'} onClick={() => onView({ kind: 'search' })}>
+          <span>🔍 Find papers</span>
+        </button>
+      </nav>
+      <div className="section-head">
+        <span>Library</span>
       </div>
       <nav>
         <button className={is({ kind: 'all' }) ? 'nav active' : 'nav'} onClick={() => onView({ kind: 'all' })}>

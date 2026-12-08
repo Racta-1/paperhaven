@@ -34,6 +34,7 @@ function EditableText({
 export function PaperDetail({ paper, allTags, onClose }: Props) {
   const projects = useLiveQuery(() => db.projects.orderBy('createdAt').toArray(), []) ?? []
   const [status, setStatus] = useState('')
+  const [dragging, setDragging] = useState(false)
   const set = (changes: Partial<Paper>) => updatePaper(paper.id, changes)
 
   const fillFromDoi = async () => {
@@ -50,7 +51,26 @@ export function PaperDetail({ paper, allTags, onClose }: Props) {
   }
 
   return (
-    <aside className="detail">
+    <aside
+      className={dragging ? 'detail dragging' : 'detail'}
+      onDragOver={(e) => {
+        if ([...e.dataTransfer.types].includes('Files')) {
+          e.preventDefault()
+          setDragging(true)
+        }
+      }}
+      onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
+      onDrop={async (e) => {
+        e.preventDefault()
+        setDragging(false)
+        const f = [...e.dataTransfer.files].find((x) => x.type === 'application/pdf' || /\.pdf$/i.test(x.name))
+        if (f) {
+          await attachPdf(paper.id, f)
+          setStatus('PDF attached.')
+        } else setStatus('Only PDF files can be attached.')
+      }}
+    >
+      {dragging && <div className="drop-overlay">Drop the PDF to attach it to this paper</div>}
       <div className="detail-head">
         <button
           className={paper.bookmarked ? 'star on' : 'star'}
@@ -149,7 +169,7 @@ export function PaperDetail({ paper, allTags, onClose }: Props) {
           </a>
         )}
       </div>
-      {paper.hasPdf && <p className="hint">{paper.pdfName}</p>}
+      <p className="hint">{paper.hasPdf ? paper.pdfName : 'Tip: drag a PDF file anywhere onto this panel to attach it.'}</p>
 
       <label className="field-label">Abstract</label>
       <EditableText value={paper.abstract ?? ''} placeholder="Abstract" multiline onSave={(abstract) => set({ abstract })} />

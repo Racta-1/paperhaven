@@ -4,6 +4,7 @@ import { db, requestPersistentStorage, updatePaper, type Paper } from './db'
 import { Sidebar, type View } from './components/Sidebar'
 import { AddPaperDialog } from './components/AddPaperDialog'
 import { PaperDetail } from './components/PaperDetail'
+import { SearchView } from './components/SearchView'
 
 type Sort = 'added' | 'year' | 'title'
 
@@ -75,7 +76,10 @@ export default function App() {
           setTagFilter(null)
         }}
       />
-      <main className="main">
+      <main className="main" hidden={view.kind !== 'search'}>
+        <SearchView onOpenPaper={(id) => setSelected(id)} />
+      </main>
+      <main className="main" hidden={view.kind === 'search'}>
         <header className="toolbar">
           <h1>{heading}</h1>
           <input

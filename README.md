@@ -12,15 +12,17 @@ Everything you add is stored privately on your own computer, inside your browser
 - **Add papers** by pasting a DOI, a doi.org or publisher link (IEEE, Springer, Elsevier, Nature, ACM and most journals), or an arXiv link. Title, authors, year and journal fill in automatically.
 - **Upload PDFs** you already have (drag and drop several at once)
 - **Bookmarks, tags, search** and sorting
+- **Find papers** across OpenAlex, Crossref, arXiv and PubMed at once, with duplicates merged. Filter by year or free PDFs, sort by newest or most cited, and add results to a project in one click.
+- **Free PDFs**: arXiv PDFs download straight into your library. For other free PDFs the publisher usually blocks automatic downloads in the browser, so the PDF opens in a new tab: save it and drag it onto the paper.
 
-Paper details come from the free [Crossref](https://www.crossref.org/) and [DataCite](https://datacite.org/) APIs. No API keys are needed.
+Paper details and search results come from the free [OpenAlex](https://openalex.org/), [Crossref](https://www.crossref.org/), [DataCite](https://datacite.org/) (arXiv) and [Europe PMC](https://europepmc.org/) (PubMed) APIs. No API keys are needed. OpenAlex gives each network a small free daily allowance without a key; if it runs out, the other sources keep working.
 
 ## Roadmap
 
 1. ✅ Library: projects, adding papers, bookmarks and tags
-2. Search across arXiv, Semantic Scholar, OpenAlex, PubMed and Crossref, with open-access PDF download
+2. ✅ Search across OpenAlex, Crossref, arXiv and PubMed, with open-access PDF download
 3. Built-in PDF reader with highlights, comments and notes per paper
-4. Desktop app for Windows, Mac and Linux
+4. Desktop app for Windows, Mac and Linux (also adds Semantic Scholar search and one-click download of every free PDF, which browsers block)
 
 ## Good to know
 
